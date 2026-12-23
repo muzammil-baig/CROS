@@ -18,32 +18,81 @@ from ..crypto import verify
 from ..ulid import new_ulid
 
 
-async def default_device(user: dict) -> str:
-    """Every actor has a registered signing device; provision on first use."""
-    device_id = f"DEV-{user['user_id']}"
+MAX_DEVICE_GENERATION = 64
+DEVICE_PREFIX = {"server": "DEV", "web": "DEV-WEB"}
+
+
+def device_id_for(owner_user_id: str, generation: int = 1, prefix: str = "DEV") -> str:
+    """Deterministic credential id; each re-enrollment gets a new generation."""
+    base = f"{prefix}-{owner_user_id}"
+    return base if generation <= 1 else f"{base}-{generation}"
+
+
+async def _device_record(device_id: str) -> Optional[dict]:
     if PERSISTENCE_BACKEND == "postgres":
         from .. import postgres
-        doc = await postgres.find_device(device_id)
+        return await postgres.find_device(device_id)
+    return await prod_db.devices.find_one({"device_id": device_id}, {"_id": 0})
+
+
+async def _register_device_key(device_id: str, user: dict, public_key: str) -> None:
+    from ..constants import EventType
+    if PERSISTENCE_BACKEND == "postgres":
+        from .. import postgres
+        await postgres.upsert_device(
+            device_id=device_id, owner_user_id=user["user_id"], public_key=public_key,
+            signing_mode="server_keystore", trust_level="provisional")
     else:
-        doc = await prod_db.devices.find_one({"device_id": device_id})
-    pub = edge_keystore.provision(device_id)
-    if not doc or doc.get("public_key") != pub:
-        from ..constants import EventType
-        if PERSISTENCE_BACKEND == "postgres":
-            from .. import postgres
-            await postgres.upsert_device(
-                device_id=device_id, owner_user_id=user["user_id"], public_key=pub,
-                signing_mode="server_keystore", trust_level="provisional")
-        else:
-            await bus.emit_system(EventType.DEVICE_REGISTERED.value,
-                                  {"device_id": device_id, "public_key": pub,
-                                   "owner_user_id": user["user_id"],
-                                   "device_type": "web_client",
-                                   "signing_mode": "server_keystore",
-                                   "trust_level": "provisional"})
-    elif doc.get("revoked"):
-        raise ApiError(403, "DEVICE_REVOKED", "Signing device credential revoked")
-    return device_id
+        await bus.emit_system(EventType.DEVICE_REGISTERED.value,
+                              {"device_id": device_id, "public_key": public_key,
+                               "owner_user_id": user["user_id"],
+                               "device_type": "web_client",
+                               "signing_mode": "server_keystore",
+                               "trust_level": "provisional"})
+
+
+async def active_signing_device(user: dict) -> Optional[str]:
+    """Newest non-revoked server-held credential for the actor, if any."""
+    for generation in range(1, MAX_DEVICE_GENERATION + 1):
+        device_id = device_id_for(user["user_id"], generation)
+        doc = await _device_record(device_id)
+        if doc is None:
+            return None
+        if doc.get("revoked"):
+            continue
+        pub = edge_keystore.provision(device_id)
+        if doc.get("public_key") != pub:
+            await _register_device_key(device_id, user, pub)
+        return device_id
+    return None
+
+
+async def enroll_device(user: dict, *, prefix: str = "DEV") -> tuple[str, int]:
+    """Allocate the newest credential generation that is not revoked.
+
+    Revocation is permanent for the credential it targets: enrolling again
+    never reactivates a revoked id, it mints the next generation instead.
+    """
+    for generation in range(1, MAX_DEVICE_GENERATION + 1):
+        device_id = device_id_for(user["user_id"], generation, prefix)
+        doc = await _device_record(device_id)
+        if doc is None or not doc.get("revoked"):
+            return device_id, generation
+    raise ApiError(409, "DEVICE_ENROLLMENT_EXHAUSTED",
+                   "Credential generation limit reached; contact an administrator")
+
+
+async def default_device(user: dict) -> str:
+    """Resolve the actor's active signing device, provisioning generation 1 once."""
+    first = device_id_for(user["user_id"])
+    if await _device_record(first) is None:
+        await _register_device_key(first, user, edge_keystore.provision(first))
+        return first
+    active = await active_signing_device(user)
+    if active:
+        return active
+    raise ApiError(403, "DEVICE_REVOKED",
+                   "Signing device credential revoked; enroll a new device credential")
 
 
 async def emit_client_event(*, event_type: str, payload: dict, user: dict,

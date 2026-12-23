@@ -34,6 +34,16 @@ async def get_graph(db) -> dict:
         doc = routing.build_base_graph()
         await db.road_graph.insert_one(dict(doc))
         doc.pop("_id", None)
+    if getattr(db, "backend_name", None) == "postgresql":
+        from .. import postgres
+        try:
+            await postgres.seed_spatial_road_graph(doc)
+            spatial = await postgres.load_spatial_graph()
+            if spatial:
+                return spatial
+        except Exception:
+            # Deterministic graph remains usable if PostGIS storage is unavailable.
+            pass
     return doc
 
 

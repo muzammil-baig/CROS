@@ -306,6 +306,17 @@ async def find_user_by_id(user_id: str) -> dict[str, Any] | None:
     return _user_document(dict(row)) if row else None
 
 
+async def list_users(role: str | None = None) -> list[dict[str, Any]]:
+    async with connection() as conn:
+        rows = await conn.fetch(
+            "select id, organization_id, display_name, contact_info, is_active, credential_hash "
+            "from core.app_user order by display_name")
+    users = [_user_document(dict(row)) for row in rows]
+    if role:
+        users = [user for user in users if user.get("role") == role]
+    return users
+
+
 async def upsert_organization(*, org_id: str, name: str, org_type: str) -> None:
     async with connection() as conn:
         existing_id = await conn.fetchval("select id from core.organization where name = $1", name)
@@ -353,40 +364,79 @@ def _device_uuid(device_id: str) -> UUID:
     return uuid5(NAMESPACE_URL, f"cros-device:{device_id}")
 
 
+DEVICE_COLUMNS = "id, owner_user_id, public_key, device_class, trust_score, revoked_at, revocation_reason"
+
+
+def _credential_id_candidates(owner_user_id: str):
+    """Credential ids an owner's device rows may have been created under."""
+    for prefix in ("DEV", "DEV-WEB"):
+        yield f"{prefix}-{owner_user_id}"
+        for generation in range(2, 65):
+            yield f"{prefix}-{owner_user_id}-{generation}"
+
+
+async def _event_source_ids(conn) -> dict[str, str]:
+    rows = await conn.fetch(
+        "select distinct origin_device_source from events.event_log "
+        "where origin_device_source is not null")
+    return {str(_device_uuid(row["origin_device_source"])): row["origin_device_source"]
+            for row in rows}
+
+
+def _device_document(row, device_id: str) -> dict[str, Any]:
+    item = dict(row)
+    item.pop("id", None)
+    item["owner_user_id"] = str(item["owner_user_id"]) if item.get("owner_user_id") else None
+    item["device_id"] = device_id
+    item["signing_mode"] = "server_keystore"
+    item["trust_level"] = "trusted" if float(item.get("trust_score") or 0) >= 0.8 else "provisional"
+    item["revoked"] = item.get("revoked_at") is not None
+    if item.get("revoked_at"):
+        item["revoked_at"] = item["revoked_at"].isoformat()
+    return item
+
+
 async def find_device(device_id: str) -> dict[str, Any] | None:
     async with connection() as conn:
         row = await conn.fetchrow(
-            "select id, owner_user_id, public_key, device_class, trust_score, revoked_at, revocation_reason from core.device where id = $1",
+            f"select {DEVICE_COLUMNS} from core.device where id = $1",
             _device_uuid(device_id),
         )
     if not row:
         return None
-    result = dict(row)
-    result["device_id"] = device_id
-    result["signing_mode"] = "server_keystore"
-    result["trust_level"] = "trusted" if float(result.get("trust_score") or 0) >= 0.8 else "provisional"
-    result["revoked"] = result.get("revoked_at") is not None
-    if result.get("revoked_at"):
-        result["revoked_at"] = result["revoked_at"].isoformat()
-    return result
+    return _device_document(row, device_id)
+
+
+def _resolve_device_id(row, sources: dict[str, str]) -> str:
+    """Recover the literal credential id a device row was registered under."""
+    row_id = str(row["id"])
+    owner = row.get("owner_user_id")
+    if owner:
+        for candidate in _credential_id_candidates(str(owner)):
+            if _device_uuid(candidate) == row["id"]:
+                return candidate
+    # Shared gateway/cloud identities and legacy rows are not owner-derived;
+    # the signed event log keeps their literal identifier.
+    return sources.get(row_id, row_id)
+
+
+async def list_user_devices(owner_user_id: str) -> list[dict[str, Any]]:
+    async with connection() as conn:
+        rows = await conn.fetch(
+            f"select {DEVICE_COLUMNS} from core.device where owner_user_id = $1 order by created_at",
+            _uuid_or_none(owner_user_id),
+        )
+        if not rows:
+            return []
+        sources = await _event_source_ids(conn)
+    return [_device_document(row, _resolve_device_id(row, sources)) for row in rows]
 
 
 async def list_devices() -> list[dict[str, Any]]:
     async with connection() as conn:
-        rows = await conn.fetch("select id, owner_user_id, public_key, device_class, trust_score, revoked_at, revocation_reason from core.device order by created_at desc")
-    devices = []
-    for row in rows:
-        item = dict(row)
-        database_id = item.pop("id")
-        item["owner_user_id"] = str(item["owner_user_id"]) if item.get("owner_user_id") else None
-        item["device_id"] = f"DEV-{item['owner_user_id']}" if item.get("owner_user_id") else str(database_id)
-        item["signing_mode"] = "server_keystore"
-        item["trust_level"] = "trusted" if float(item.get("trust_score") or 0) >= 0.8 else "provisional"
-        item["revoked"] = item.get("revoked_at") is not None
-        if item.get("revoked_at"):
-            item["revoked_at"] = item["revoked_at"].isoformat()
-        devices.append(item)
-    return devices
+        rows = await conn.fetch(f"select {DEVICE_COLUMNS} from core.device order by created_at desc")
+        sources = await _event_source_ids(conn) if rows else {}
+    return [_device_document(row, _resolve_device_id(row, sources)) for row in rows]
 
 
 async def revoke_device(device_id: str, reason: str | None) -> None:
@@ -425,6 +475,13 @@ async def spatial_capabilities() -> dict[str, Any]:
                 "enabled": bool(postgis)}
 
 
+def _json_doc(value: Any) -> Any:
+    """asyncpg returns jsonb columns as text; normalise to Python structures."""
+    if isinstance(value, (str, bytes, bytearray)):
+        return json.loads(value)
+    return value
+
+
 async def load_spatial_graph(graph_id: str = "base-road-graph-v1") -> dict[str, Any] | None:
     async with connection() as conn:
         rows = await conn.fetch(
@@ -436,7 +493,7 @@ async def load_spatial_graph(graph_id: str = "base-road-graph-v1") -> dict[str, 
     node_coords: dict[str, list[float]] = {}
     edges = []
     for row in rows:
-        geometry = dict(row["geometry"])
+        geometry = dict(_json_doc(row["geometry"]))
         coordinates = geometry["coordinates"]
         node_coords.setdefault(row["from_node"], coordinates[0])
         node_coords.setdefault(row["to_node"], coordinates[-1])
@@ -444,10 +501,37 @@ async def load_spatial_graph(graph_id: str = "base-road-graph-v1") -> dict[str, 
                       "road_class": row["road_class"], "length_m": float(row["length_m"]),
                       "base_travel_seconds": float(row["base_travel_seconds"]),
                       "geometry": geometry})
+    lons = [coords[0] for coords in node_coords.values()]
+    lats = [coords[1] for coords in node_coords.values()]
     return {"graph_id": graph_id, "graph_version": max(row["graph_version"] for row in rows),
             "updated_at": max(row["updated_at"] for row in rows).isoformat(),
+            "area": {"min_lon": min(lons), "max_lon": max(lons),
+                     "min_lat": min(lats), "max_lat": max(lats)},
             "nodes": [{"node_id": key, "coordinates": value} for key, value in node_coords.items()],
             "edges": edges, "source": "postgis"}
+
+
+async def seed_spatial_road_graph(graph: dict[str, Any]) -> int:
+    """Persist a road graph into PostGIS when the base graph is not stored yet."""
+    edges = graph.get("edges") or []
+    if not edges:
+        return 0
+    async with connection() as conn:
+        stored = await conn.fetchval(
+            "select count(*) from spatial.road_segment where graph_id = $1", graph["graph_id"])
+        if stored:
+            return 0
+        await conn.executemany(
+            """insert into spatial.road_segment
+               (edge_id, from_node, to_node, road_class, length_m, base_travel_seconds,
+                geometry, graph_id, graph_version)
+               values ($1, $2, $3, $4, $5, $6, ST_SetSRID(ST_GeomFromGeoJSON($7::text), 4326), $8, $9)
+               on conflict (edge_id) do nothing""",
+            [(edge["edge_id"], edge["from"], edge["to"], edge["road_class"],
+              float(edge["length_m"]), float(edge["base_travel_seconds"]),
+              json.dumps(edge["geometry"]), graph["graph_id"],
+              int(graph.get("graph_version", 1))) for edge in edges])
+        return len(edges)
 
 
 async def upsert_spatial_hazard(hazard: dict[str, Any]) -> None:
@@ -480,7 +564,7 @@ async def load_active_spatial_hazards() -> list[dict[str, Any]]:
                  and valid_from <= now() and (valid_until is null or valid_until > now())"""
         )
     return [{**dict(row), "severity": float(row["severity"]),
-             "geometry": dict(row["geometry"]), "version": int(row["version"]),
+             "geometry": dict(_json_doc(row["geometry"])), "version": int(row["version"]),
              "updated_at": row["updated_at"].isoformat()} for row in rows]
 
 
@@ -528,8 +612,8 @@ async def close() -> None:
 
 __all__ = [
     "append_simulation_event", "check_connection", "close", "connection",
-    "invalidate_routes_for_hazard", "load_active_spatial_hazards", "load_spatial_graph",
-    "upsert_spatial_hazard",
+  "invalidate_routes_for_hazard", "load_active_spatial_hazards", "load_spatial_graph",
+  "seed_spatial_road_graph", "upsert_spatial_hazard",
     "save_route_snapshot", "spatial_capabilities",
     "count_entities", "create_simulation_run", "delete_entity", "find_user_by_id",
     "find_user_by_email", "get_simulation_run", "healthcheck", "insert_event",

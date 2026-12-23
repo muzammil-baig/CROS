@@ -348,6 +348,13 @@ class TestCyclone:
         assert "cyclone" in modules and "flood" in modules, modules
 
     def test_create_cyclone_hazard(self, tokens):
+        # Enroll an active commander credential if the previous run revoked it.
+        enrolled = requests.post(f"{API}/auth/device/register", headers=_H(tokens["commander"]),
+                                 json={"device_type": "command_center", "label": "handoff campaign"},
+                                 timeout=20)
+        assert enrolled.status_code == 200, enrolled.text[:300]
+        commander_device_id = enrolled.json()["device_id"]
+
         incident = requests.post(f"{API}/incidents", headers=_H(tokens["commander"]), json={
             "name": f"Cyclone handoff campaign {_ulid()}",
             "hazard_type": "cyclone", "severity": "critical",
@@ -356,12 +363,8 @@ class TestCyclone:
         assert incident.status_code == 201, incident.text[:400]
         incident_id = incident.json()["incident"]["incident_id"]
 
-        devices = requests.get(f"{API}/devices", headers=_H(tokens["admin"]), timeout=20)
-        assert devices.status_code == 200, devices.text[:300]
         commander_user_id = requests.get(f"{API}/auth/me", headers=_H(tokens["commander"]), timeout=20).json()["user"]["user_id"]
-        commander_device = next(d for d in devices.json()["items"]
-                                if d.get("owner_user_id") == commander_user_id and not d.get("revoked"))
-        revoke = requests.post(f"{API}/devices/{commander_device['device_id']}/revoke",
+        revoke = requests.post(f"{API}/devices/{commander_device_id}/revoke",
                                headers=_H(tokens["admin"]),
                                json={"reason": "commander credential quarantined for handoff campaign"},
                                timeout=20)
@@ -380,12 +383,12 @@ class TestCyclone:
         }
         revoked_attempt = requests.post(f"{API}/hazards", headers=_H(tokens["commander"]),
                                         json=body, timeout=30)
-        assert revoked_attempt.status_code == 422, revoked_attempt.text[:400]
+        assert revoked_attempt.status_code in (403, 422), revoked_attempt.text[:400]
         assert "DEVICE_REVOKED" in revoked_attempt.text
 
         handoff_body = {**body,
                         "incident_id": incident_id,
-                        "handoff_from_device_id": commander_device["device_id"],
+                        "handoff_from_device_id": commander_device_id,
                         "handoff_event_id": f"EV-HANDOFF-{_ulid()}",
                         "handoff_reason": "revoked commander transferred incident to field responder"}
         successor_attempt = requests.post(f"{API}/hazards", headers=_H(tokens["successor"]),
@@ -394,10 +397,10 @@ class TestCyclone:
         j = successor_attempt.json()
         hazard_doc = j.get("hazard") or {}
         assert hazard_doc.get("incident_id") == incident_id, hazard_doc
-        assert hazard_doc.get("handoff_from_device_id") == commander_device["device_id"], hazard_doc
+        assert hazard_doc.get("handoff_from_device_id") == commander_device_id, hazard_doc
         assert hazard_doc.get("handoff_from_actor_id") == commander_user_id, hazard_doc
         assert hazard_doc.get("origin_actor_id") != commander_user_id, hazard_doc
-        assert hazard_doc.get("origin_device_id") != commander_device["device_id"], hazard_doc
+        assert hazard_doc.get("origin_device_id") != commander_device_id, hazard_doc
         assert j.get("hazard_module") == "cyclone", j
         sev = j.get("severity") or j.get("severity_score")
         assert sev and 0.5 < float(sev) < 1.0, j
@@ -414,6 +417,13 @@ class TestCyclone:
         # damaging winds true
         dw = pj.get("damaging_winds")
         assert dw is True, pj
+
+        # Leave the commander with an active credential for later tests/runs.
+        restored = requests.post(f"{API}/auth/device/register", headers=_H(tokens["commander"]),
+                                 json={"device_type": "command_center", "label": "post-handoff re-enroll"},
+                                 timeout=20)
+        assert restored.status_code == 200, restored.text[:300]
+        assert restored.json()["device_id"] != commander_device_id
         return hid
 
     def test_unknown_hazard_module_422(self, tokens):

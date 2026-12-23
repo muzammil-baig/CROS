@@ -33,16 +33,27 @@ class DisableBody(BaseModel):
 @router.get("/users")
 async def list_users(role: Optional[str] = None,
                      user: dict = Depends(require("user:admin"))):
-    q = {"role": role} if role else {}
-    docs = await db.users.find(q, {"_id": 0, "password_hash": 0}).to_list(500)
+    if PERSISTENCE_BACKEND == "postgres":
+        from .. import postgres
+        docs = await postgres.list_users(role)
+    else:
+        q = {"role": role} if role else {}
+        docs = await db.users.find(q, {"_id": 0, "password_hash": 0}).to_list(500)
     for d in docs:
+        d.pop("password_hash", None)
         d["permissions"] = role_permissions(d["role"])
     return {"items": docs, "count": len(docs), "roles": [r.value for r in Role]}
 
 
 @router.get("/users/{user_id}")
 async def get_user(user_id: str, user: dict = Depends(require("user:admin"))):
-    doc = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
+    if PERSISTENCE_BACKEND == "postgres":
+        from .. import postgres
+        doc = await postgres.find_user_by_id(user_id)
+        if doc:
+            doc.pop("password_hash", None)
+    else:
+        doc = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
     if not doc:
         raise not_found("User not found")
     doc["permissions"] = role_permissions(doc["role"])

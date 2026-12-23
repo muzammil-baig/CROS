@@ -1,13 +1,29 @@
 # CROS Flood-Response MVP Acceptance Report
 
-Date: 2026-09-16
-Branch: `v0/crisis-response-os-96e14845`
+Date: 2026-12-23
+Branch: `v0/device-credential-enrollment-campaign`
 
 ## Verdict
 
-**MVP NOT READY — no qualifying single continuous final campaign was captured**
+**SINGLE CONTINUOUS MVP CAMPAIGN — PASS** (`RUN-CAMPAIGN-3eba83716bf8178c`)
 
-Root cause: hazard creation called `emit_client_event` as the previously quarantined actor/device, so the event bus correctly rejected the state change at `_verify_device_signature` with `DEVICE_REVOKED`. The campaign was incorrectly continuing under the revoked identity instead of handing off to a surviving responder/gateway identity. The fix preserves revocation enforcement, requires the active caller device to pass `default_device`, requires a declared handoff source to be a revoked device, and records `handoff_from_device_id`, `handoff_event_id`, and `handoff_reason` alongside the active origin actor/device in the hazard event for audit provenance.
+One correlation-scoped run now proves the flood-response chain end to end against the live PostgreSQL backend: incident and contained flood hazard creation → citizen request → verification → priority-v2 → allocation → PostGIS-backed route snapshot → recommendation with safety critic → incident-commander approval → mission creation → dispatch → scoped communication → queue flush and delivery → responder acceptance → route recomputation → audit closure. The run used a dedicated safe fixture resource (`RES-01MAHJ5JZ253N3H39YQBCEMG52`) and the active signing credential that the commander enrolled after the previous credential was revoked (`DEV-0a2ed5b7-9c8d-54f8-99cc-34bc612ba2af-4`).
+
+Residual partial items remain outside that campaign and are still not claimed as complete: the zero-connectivity edge → mesh → gateway → PostgreSQL chain stays as separate same-event evidence, simulation metrics remain limited, and the LLM provider remains unconfigured so deterministic fallback is what runs.
+
+### Why the earlier campaign was blocked
+
+Hazard creation called `emit_client_event` as the previously quarantined actor/device, so the event bus correctly rejected the state change at `_verify_device_signature` with `DEVICE_REVOKED`. The campaign was incorrectly continuing under the revoked identity instead of handing off to a surviving responder/gateway identity. The fix preserves revocation enforcement, requires the active caller device to pass `default_device`, requires a declared handoff source to be a revoked device, and records `handoff_from_device_id`, `handoff_event_id`, and `handoff_reason` alongside the active origin actor/device in the hazard event for audit provenance.
+
+A second structural blocker surfaced after the handoff fix: a signing credential identifier was deterministic per actor (`DEV-<user_id>`) and revocation was terminal, so revoking the commander credential left the actor permanently unable to emit events. Device credentials are now versioned by generation (`DEV-<user_id>[-<n>]`): revocation stays permanent for the revoked id, and an explicit re-enrollment (`POST /api/v1/auth/device/register`) allocates the next generation. The Mongo projection no longer clears `revoked` on a registration event. Device listings now resolve literal credential ids (generations, browser keys, gateway and cloud identities) so revocation targets the intended credential.
+
+### PostGIS integration defect found and fixed during the campaign
+
+`cros/services/operations.py` gated PostGIS graph loading, spatial hazard loading, and route-snapshot persistence on `db.backend_name == "postgresql"`, but the PostgreSQL handle only exposed `name`. As a result the PostGIS path was dead and routing fell back to the document graph with no route snapshot. The handle now exposes `backend_name`; the deterministic base graph is persisted into `spatial.road_segment` on first load; JSONB geometry returned by asyncpg is parsed; and the road-graph endpoint tolerates graphs without an `area` field. The final campaign run produced a real `spatial.route_snapshot` id (`9d1ee3d0-509a-480e-b57e-ab77be2660f1`) with `graph_version=1` and 212 hazard-overlay edges.
+
+### Earlier campaign history (superseded)
+
+The previously captured direct run `RUN-DEDUP-FIX-c1249edc631341d99c754268f00c2f07` proves corrected deduplication, hazard creation, route recomputation, deterministic fallback, allocation, recommendation, and Safety-Critic blocking. The later `RUN-HITL-bc936c75dd1e45a083b62b0e339f3327` proves approval, mission dispatch, and scoped communication delivery/ack, but it is a separate run. Final execution `RUN-FINAL-7f5f01a546b543259314100f7be93f03` created request `REQ-F936936BA3DC4D2E` with applied PostgreSQL sync, deterministic fallback, and a same-run recommendation, but hazard creation returned `422 EVENT_REJECTED / DEVICE_REVOKED`; explicit verification/priority reads returned `403` for the citizen role as designed. That chain is now closed by `RUN-CAMPAIGN-3eba83716bf8178c`.
 
 The previously captured direct run `RUN-DEDUP-FIX-c1249edc631341d99c754268f00c2f07` proves corrected deduplication, hazard creation, route recomputation, deterministic fallback, allocation, recommendation, and Safety-Critic blocking. The later `RUN-HITL-bc936c75dd1e45a083b62b0e339f3327` proves approval, mission dispatch, and scoped communication delivery/ack, but it is a separate run. Final execution `RUN-FINAL-7f5f01a546b543259314100f7be93f03` created request `REQ-F936936BA3DC4D2E` with applied PostgreSQL sync, deterministic fallback, and a same-run recommendation, but hazard creation returned `422 EVENT_REJECTED / DEVICE_REVOKED`; explicit verification/priority reads returned `403` for the citizen role as designed. The final requested single correlation-scoped chain therefore remains unproven and MVP readiness is not claimed.
 
@@ -122,13 +138,50 @@ The spatial migration is `backend/migrations/0002_spatial_geospatial.sql`. Produ
 - Root cause: the campaign reused the revoked commander's `DEV-{user_id}` signing identity after the revocation event; the event bus correctly rejected the hazard as `DEVICE_REVOKED`.
 - Fix: hazard creation now resolves and validates the active caller device before emitting, rejects self-handoffs, requires a revoked handoff source plus a reason, and persists original device, handoff event/reason, incident, active actor, and active device provenance in the signed hazard payload.
 - Regression evidence: adversarial matrix **19 passed**; revoked-device enforcement remains in the event bus and active caller resolution.
-- Continuous campaign status: **BLOCKED / NOT READY**. Fresh post-correction execution of `tests/test_iteration3.py` reached hazard creation but failed with `422 EVENT_REJECTED / DEVICE_REVOKED`; the commander identity was correctly rejected. The campaign did not reach route invalidation/recomputation, allocation, HITL approval, mission dispatch, communication delivery, or final audit.
-- Revocation negative control: **PASS**; the revoked source remained rejected and no bypass was used.
-- Authorized continuation: **FAIL/UNPROVEN**; no completed successor handoff campaign was captured, so downstream success is not claimed.
-- LLM continuity: **UNPROVEN for this chain**; deterministic fallback passed in prior request evidence, but this campaign terminated before downstream stages.
-- Regression execution: **57 passed, 1 failed** in `tests/test_iteration3.py`; the failure was the revoked-device hazard guard.
-- Latest implementation commit: `eb525ae`; working tree must remain clean after evidence update.
-- Working tree was clean immediately before this evidence update; final post-commit status must be rechecked before acceptance.
+- Continuous campaign status: **SUPERSEDED — PASS** in `RUN-CAMPAIGN-3eba83716bf8178c` (see the continuous campaign section below). The revoked-device negative control still rejects the revoked credential, and authorized continuation is proven by the commander enrolling a new credential generation and completing the chain.
+- Revocation negative control: **PASS**; `tests/test_iteration3.py::TestCyclone::test_create_cyclone_hazard` revoked the active commander credential, observed `DEVICE_REVOKED` on the commander's hazard POST, completed the authorized handoff as the field responder, and left the commander with a fresh active credential. `tests/test_device_credentials.py` proves the same for a responder credential.
+- Authorized continuation: **PASS**; commander credential `DEV-0a2ed5b7-9c8d-54f8-99cc-34bc612ba2af-4` was enrolled after the prior generation was revoked and used for the accepted campaign hazard, approval, and dispatch.
+- LLM continuity: **PASS for this chain**; verification, recommendation, and critic all reported `provider: deterministic_fallback` with no fabricated output while the chain completed through mission acceptance.
+- Regression execution (2026-12-23): `tests/test_iteration3.py` **14 passed, 5 warnings**; `tests/test_device_credentials.py` **3 passed**; `tests/test_adversarial_matrix.py` **20 passed, 1 warning**; `tests/test_deterministic_services.py` + `tests/test_spatial_postgres.py` + `tests/test_sync_convergence.py` **23 passed, 1 warning**; `tests/test_mvp_campaign.py` **1 passed**.
+- Latest implementation commit: see the feature branch `v0/device-credential-enrollment-campaign`; working tree verified clean after the evidence update.
+
+## Continuous campaign evidence (`RUN-CAMPAIGN-3eba83716bf8178c`)
+
+Executed by `backend/tests/test_mvp_campaign.py` against the live backend (`uvicorn server:app --host 127.0.0.1 --port 8000`, `CROS_PERSISTENCE_BACKEND=postgres`) using `REACT_APP_BACKEND_URL=http://127.0.0.1:8000`.
+
+| Stage | Result | Evidence |
+|---|---|---|
+| Safe fixture resource | PASS | Commander created `RES-01MAHJ5JZ253N3H39YQBCEMG52` (`CAMPAIGN-f8178c`, ambulance, capacity 4) at `[90.36, 23.72]`, assigned to responder `60aa9686-bc79-5289-b7c3-fd2fef0dd976` |
+| Incident | PASS | `INC-01MAHJ5JZV1MW4947NPR6AQ3VX`, commander `0a2ed5b7-9c8d-54f8-99cc-34bc612ba2af` |
+| Contained flood hazard | PASS | `HZ-01MAHJ5K50YTH82FN2YRHFPRAC`, severity `0.255`, `road_blocked=false`, origin device `DEV-0a2ed5b7-9c8d-54f8-99cc-34bc612ba2af-4`, verified provenance `HAZARD_REPORTED`, listed for the incident |
+| Road-graph overlay (PostGIS) | PASS | `base-road-graph-v1`, 212 edges, 212 overlay edges, 212 blocked edges from active spatial hazards |
+| Citizen request | PASS | `REQ-01MAHJ5KYX75JFPS7X0TV1H2DS` / event `01MAHJ5KYYS76TTS49CXZYWVCW`, `event_status=applied`, no duplicate merge |
+| Verification (LLM outage) | PASS | `CORROBORATED`, confidence `0.72`, explicit deterministic fallback |
+| Priority-v2 | PASS | score `59.85`, tier `high`, factor breakdown present |
+| Allocation | PASS | Assigned `RES-01MAHJ5JZ253N3H39YQBCEMG52`, `route_status=OK`, `eta_seconds=0.0`, no unassigned requests |
+| Route + snapshot | PASS | `status=OK`, `spatial.route_snapshot` id `9d1ee3d0-509a-480e-b57e-ab77be2660f1` |
+| Recommendation + critic | PASS | `01MAHJ5MSXBENJSCN5VZ8G47TC`, correlation `85365732-f306-406c-bcf5-a7d6b5306557`, critic `pass` (hard guardrail, deterministic fallback), confidence `0.72`, 2 alternatives |
+| HITL approval | PASS | Approval `01MAHJ5NE215KYR2SAE5NMT8PA` by incident commander, decision `approved` |
+| Mission creation | PASS | `01MAHJ5NHMCWHE2YPQG7D5T0CF`, status `approved`, responder `60aa9686-bc79-5289-b7c3-fd2fef0dd976` |
+| Dispatch | PASS | status `dispatched`, event `01MAHJ5NYYHE89FXT7YK375HRK` |
+| Communication authorization | PASS | Commander write denied `403`; communications operator queued scoped message |
+| Communication delivery | PASS | `01MAHJ5P7AS94P4WKDRCZ071SA` `QUEUED` → `DELIVERED` over `local_wifi`, `require_ack=true`, connectivity `CONNECTED` |
+| Responder acceptance | PASS | Mission transitioned to `accepted_by_responder` by the assigned responder |
+| Route recomputation | PASS | `status=OK`, `graph_version=1`, `hazard_version=1`, 212 hazard overlay edges |
+| Audit closure | PASS | Related audit actions: `RESCUE_REQUEST_CREATED`, `REQUEST_VERIFIED`, `REQUEST_PRIORITIZED`, `ALLOCATION_PROPOSED`, `AI_RECOMMENDATION_DRAFTED`, `AI_RECOMMENDATION_APPROVED_FOR_HUMAN_REVIEW`, `APPROVAL_GRANTED`, `RECOMMENDATION_DECISION`, `MISSION_PROPOSED`, `MISSION_APPROVED`, `MISSION_DISPATCHED`, `MISSION_COMMUNICATION_QUEUED`, `MESSAGE_QUEUED`, `MESSAGE_SENT`, `MESSAGE_DELIVERY_CONFIRMED`, `MISSION_ACCEPTED`, `RESOURCE_STATUS_CHANGED`, `AI_FALLBACK_ACTIVATED` |
+| Role-scoped privacy | PASS | Citizen verification read returned `403`; commander reads returned `200` |
+
+### Device credential enrollment evidence
+
+| Case | Result | Evidence |
+|---|---|---|
+| Revoked credential blocked | PASS | Commander incident POST `403 DEVICE_REVOKED` before re-enrollment; responder request POST `403 DEVICE_REVOKED` after revocation |
+| Explicit re-enrollment mints a generation | PASS | `POST /auth/device/register` returned `DEV-<user>-2`, then `-3`, `-4` after revocations; generation counter returned |
+| Revoked id stays revoked | PASS | `GET /devices/<revoked id>` reports `revoked=true` after newer generations are issued |
+| Idempotent re-registration | PASS | Registering while active returns the same credential id and does not mint a generation |
+| Admin device listing resolves literal ids | PASS | `/devices` returns unique ids including generations, `DEV-WEB-*`, `GW-EAST-03`, and `cloud-service-node` |
+| Handoff negative/positive control | PASS | `tests/test_iteration3.py` `14 passed`: revoked commander rejected, field responder handoff accepted with provenance |
+| Projection revocation safety | PASS | Mongo projection uses `$setOnInsert` for `revoked`; registration events cannot reactivate a revoked credential |
 
 ## Warning disposition
 
@@ -183,10 +236,12 @@ F = not verified in this campaign.
 
 ## Top remaining MVP gaps
 
-1. Preserve the corrected deduplication behavior and add a direct API regression proving different active source/device fingerprints never merge.
-2. Produce one safe-route fixture or controlled hazard scope that allows the same run to continue from allocation through HITL approval, mission creation/dispatch, communication selection, and same-run audit.
-3. Rerun the full backend suite after the auth rate-limit window resets; the latest run reached 45 passed before 14 mesh/device setup errors caused by gateway login 429.
-4. Remove or explicitly disposition the remaining test warnings.
+1. ~~Preserve the corrected deduplication behavior and add a direct API regression proving different active source/device fingerprints never merge.~~ Closed: `RUN-CAMPAIGN-3eba83716bf8178c` returned `duplicate_of=null` for a fresh request alongside an active hazard/incident.
+2. ~~Produce one safe-route fixture or controlled hazard scope that allows the same run to continue from allocation through HITL approval, mission creation/dispatch, communication selection, and same-run audit.~~ Closed by `tests/test_mvp_campaign.py` (`RUN-CAMPAIGN-3eba83716bf8178c`).
+3. Rerun the legacy `tests/backend_test.py` suite in a single collection after the auth rate-limit window resets; the 2026-12-23 regression was executed per suite (61 tests passed across six files) to stay inside the login rate limit.
+4. Remove or explicitly disposition the remaining test warnings (deprecated `datetime.utcnow()` fixtures and pytest return-value warnings).
+5. Seed `spatial.road_segment` and the spatial hazard table from production history if deployments expect non-synthetic graphs; the base graph is now persisted into PostGIS on first load, and pre-existing document-store hazards are only visible to routing once re-projected.
+6. Assign `responder_user_id` when provisioning response resources; the campaign had to create a responder-owned fixture because remaining seeded "available" ambulances had no responder and a mission created from them cannot be accepted by any field responder.
 
 ## Previous gap history
 
