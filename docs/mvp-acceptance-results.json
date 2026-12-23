@@ -1,18 +1,244 @@
 {
-  "date": "2026-09-16",
-  "branch": "v0/crisis-response-os-96e14845",
-  "verdict": "MVP NOT READY",
-  "latest_hitl_dispatch_campaign": {"status": "PASS/PARTIAL", "run_id": "RUN-HITL-bc936c75dd1e45a083b62b0e339f3327", "request_id": "REQ-CB9C39CCD08540F4", "recommendation_id": "01M2E16DWQFHZFQXMC23NE8KN8", "critic_result": "caution", "critic_reason_codes": ["ROUTE_HAZARD_EXPOSURE", "EVIDENCE_UNCERTAINTY"], "approval_api_status": 200, "approval_id": "01M2E171WPSK87HNQN5595Q0MW", "mission_id": "01M2E1724TKH0MA2TMSNK26KBG", "dispatch_api_status": 200, "communication_api_status": 200, "message_id": "01M2E1YC4SS6SS7JNZ9Q5P7E0Z", "communication_state": "QUEUED", "flush_api_status": 200, "transport": "local_wifi", "delivered": true, "require_ack": true, "unauthorized_commander_status": 403, "audit_status": 200, "llm_fallback": true, "blocker": "same-run blocking hazard plus dispatch campaign not completed"},
-  "acceptance_campaign": {"zero_connectivity_edge": {"status": "PASS", "cloud_calls": 0, "local_event_log": 1, "local_projection": 1, "outbox_queued": 1, "identity_preserved": true}, "edge_mesh_gateway_postgres": {"status": "PARTIAL", "existing_suites_passed": true, "single_event_durable_chain": true, "event_id": "EV-FINAL-bcbd63092b1f4bdb9401eb67b0054aed", "request_id": "REQ-FINAL-b5436659a1094731acd718cbc7938056", "replay_new_events": 0, "canonical_event_count": 1, "projection_and_audit": true, "literal_origin_device_string_equality": true, "origin_device_storage": "origin_device_source_plus_canonical_device_uuid", "migration": "0003_event_origin_identity.sql"}, "adversarial_matrix": {"status": "PASS", "passed": 48, "warnings": 6, "http_quarantine": {"pre_request": 201, "revoke": 200, "post_revocation": 422, "error_code": "DEVICE_REVOKED", "rejected_request_lookup": 404}, "covered": ["signed_payload_tamper", "event_id_mutation", "signature_mutation", "origin_mutation", "hlc_mutation", "causal_parent_mutation", "rotated_key", "oversized_payload_boundary", "prompt_injection_as_data", "malformed_geometry", "unknown_field_rejection", "replay", "duplicate", "rbac", "approval_authorization", "malformed_service_input", "hazard_validation", "device_signing", "mesh_relay"], "missing_rows": []}, "final_requested_continuous_campaign": {"status": "BLOCKED_NOT_PROVEN", "run_id": "RUN-POSTFIX-8ddb250bcfc84e40b539dddf2c556875", "request_id": "REQ-F936936BA3DC4D2E", "single_combined_run": true, "request_status": 201, "postgres_sync_state": "SYNCED", "llm_fallback": true, "verification_read_status": 403, "priority_read_status": 403, "hazard_status": 422, "hazard_error": "EVENT_REJECTED / DEVICE_REVOKED", "route_recompute_status": 200, "same_run_recommendation": true, "hitl_mission_communication": false, "first_attempt_blocker": "gateway actor login returned 401 INVALID_CREDENTIALS", "verdict_basis": "fresh post-correction execution reached hazard creation but the revoked commander identity was correctly rejected with DEVICE_REVOKED; no authorized successor handoff or same-run route/allocation/HITL/mission/communication/audit closure was captured"}, "integrated_flood_hazard_llm_outage": {"status": "FAIL", "run_id": "RUN-DEDUP-FIX-c1249edc631341d99c754268f00c2f07", "event_id": "01M2E0Y315MHTGV157Q23DJW46", "request_id": "REQ-9A7E8C3EDD4C47DD", "single_combined_run": true, "positive_devices": {"citizen": "DEV-007dd76a-ca70-5b8c-b54a-ce19417a3f91", "field_responder": "DEV-c37b3630-78ce-5211-bd54-5b709d82f330", "active": true}, "request_status": 201, "request_outcome": "APPLIED_NO_DUPLICATE", "postgres_sync_state": "SYNCED", "deterministic_llm_fallback": true, "prioritization": true, "blocking_hazard_created": true, "hazard_id": "HZ-01M2E0Y5DR4R1YNBKMQQHZJ57T", "hazard_event_id": "01M2E0Y5GCC95R5S8GF59A75GF", "route_invalidation_recomputation": true, "blocked_edges": 212, "allocation_recommendation": true, "critic_status": "blocked", "critic_reason_codes": ["NO_FEASIBLE_ROUTE", "EVIDENCE_UNCERTAINTY", "NO_RESOURCE_AVAILABLE"], "hitl_mission_dispatch": false, "audit_status": 200, "audit_chain_complete": false, "blocker": "no_feasible_route_or_resource_for_safe_HITL_dispatch"}},
-  "tests": {"deterministic_services": {"passed": 10}, "spatial_and_convergence": {"passed": 23, "warnings": 1}, "spatial_postgres": {"passed": 2}, "mesh_relay_rerun": {"passed": 4, "warnings": 3}, "adversarial_campaign": {"passed": 48, "warnings": 6}, "complete_backend": {"status": "BLOCKED", "passed": 45, "warnings": null, "errors": 14, "blocker": "mesh/device fixture setup login for gateway returned 429 after auth rate limiting"}, "runtime_regressions": {"status": "PASS", "passed": 43, "warnings": 1, "suites": ["adversarial_matrix", "deterministic_services", "spatial_postgres", "sync_convergence"]}, "frontend_build": {"status": "PASS"}},
-  "operator_authentication": {"status": "PASS", "valid_login": 200, "invalid_login": 401, "malformed_body": 422, "unauthenticated_protected_request": 401, "authorized_protected_request": 200, "misrouted_unprefixed_path": 404, "health_path": "/api/health", "health_status": 200, "health_database": "postgresql", "frontend_path": "/api/v1/auth/login", "local_backend_fallback": "http://127.0.0.1:8000", "rate_limit_handler": "backend_auth_rate_limit_preserved"},
+  "date": "2026-12-23",
+  "branch": "v0/device-credential-enrollment-campaign",
+  "verdict": "SINGLE CONTINUOUS MVP CAMPAIGN PASS",
+  "latest_hitl_dispatch_campaign": {
+    "status": "PASS/PARTIAL",
+    "run_id": "RUN-HITL-bc936c75dd1e45a083b62b0e339f3327",
+    "request_id": "REQ-CB9C39CCD08540F4",
+    "recommendation_id": "01M2E16DWQFHZFQXMC23NE8KN8",
+    "critic_result": "caution",
+    "critic_reason_codes": [
+      "ROUTE_HAZARD_EXPOSURE",
+      "EVIDENCE_UNCERTAINTY"
+    ],
+    "approval_api_status": 200,
+    "approval_id": "01M2E171WPSK87HNQN5595Q0MW",
+    "mission_id": "01M2E1724TKH0MA2TMSNK26KBG",
+    "dispatch_api_status": 200,
+    "communication_api_status": 200,
+    "message_id": "01M2E1YC4SS6SS7JNZ9Q5P7E0Z",
+    "communication_state": "QUEUED",
+    "flush_api_status": 200,
+    "transport": "local_wifi",
+    "delivered": true,
+    "require_ack": true,
+    "unauthorized_commander_status": 403,
+    "audit_status": 200,
+    "llm_fallback": true,
+    "blocker": "same-run blocking hazard plus dispatch campaign not completed"
+  },
+  "acceptance_campaign": {
+    "zero_connectivity_edge": {
+      "status": "PASS",
+      "cloud_calls": 0,
+      "local_event_log": 1,
+      "local_projection": 1,
+      "outbox_queued": 1,
+      "identity_preserved": true
+    },
+    "edge_mesh_gateway_postgres": {
+      "status": "PARTIAL",
+      "existing_suites_passed": true,
+      "single_event_durable_chain": true,
+      "event_id": "EV-FINAL-bcbd63092b1f4bdb9401eb67b0054aed",
+      "request_id": "REQ-FINAL-b5436659a1094731acd718cbc7938056",
+      "replay_new_events": 0,
+      "canonical_event_count": 1,
+      "projection_and_audit": true,
+      "literal_origin_device_string_equality": true,
+      "origin_device_storage": "origin_device_source_plus_canonical_device_uuid",
+      "migration": "0003_event_origin_identity.sql"
+    },
+    "adversarial_matrix": {
+      "status": "PASS",
+      "passed": 48,
+      "warnings": 6,
+      "http_quarantine": {
+        "pre_request": 201,
+        "revoke": 200,
+        "post_revocation": 422,
+        "error_code": "DEVICE_REVOKED",
+        "rejected_request_lookup": 404
+      },
+      "covered": [
+        "signed_payload_tamper",
+        "event_id_mutation",
+        "signature_mutation",
+        "origin_mutation",
+        "hlc_mutation",
+        "causal_parent_mutation",
+        "rotated_key",
+        "oversized_payload_boundary",
+        "prompt_injection_as_data",
+        "malformed_geometry",
+        "unknown_field_rejection",
+        "replay",
+        "duplicate",
+        "rbac",
+        "approval_authorization",
+        "malformed_service_input",
+        "hazard_validation",
+        "device_signing",
+        "mesh_relay"
+      ],
+      "missing_rows": []
+    },
+    "final_requested_continuous_campaign": {
+      "status": "BLOCKED_NOT_PROVEN",
+      "run_id": "RUN-POSTFIX-8ddb250bcfc84e40b539dddf2c556875",
+      "request_id": "REQ-F936936BA3DC4D2E",
+      "single_combined_run": true,
+      "request_status": 201,
+      "postgres_sync_state": "SYNCED",
+      "llm_fallback": true,
+      "verification_read_status": 403,
+      "priority_read_status": 403,
+      "hazard_status": 422,
+      "hazard_error": "EVENT_REJECTED / DEVICE_REVOKED",
+      "route_recompute_status": 200,
+      "same_run_recommendation": true,
+      "hitl_mission_communication": false,
+      "first_attempt_blocker": "gateway actor login returned 401 INVALID_CREDENTIALS",
+      "verdict_basis": "fresh post-correction execution reached hazard creation but the revoked commander identity was correctly rejected with DEVICE_REVOKED; no authorized successor handoff or same-run route/allocation/HITL/mission/communication/audit closure was captured"
+    },
+    "integrated_flood_hazard_llm_outage": {
+      "status": "FAIL",
+      "run_id": "RUN-DEDUP-FIX-c1249edc631341d99c754268f00c2f07",
+      "event_id": "01M2E0Y315MHTGV157Q23DJW46",
+      "request_id": "REQ-9A7E8C3EDD4C47DD",
+      "single_combined_run": true,
+      "positive_devices": {
+        "citizen": "DEV-007dd76a-ca70-5b8c-b54a-ce19417a3f91",
+        "field_responder": "DEV-c37b3630-78ce-5211-bd54-5b709d82f330",
+        "active": true
+      },
+      "request_status": 201,
+      "request_outcome": "APPLIED_NO_DUPLICATE",
+      "postgres_sync_state": "SYNCED",
+      "deterministic_llm_fallback": true,
+      "prioritization": true,
+      "blocking_hazard_created": true,
+      "hazard_id": "HZ-01M2E0Y5DR4R1YNBKMQQHZJ57T",
+      "hazard_event_id": "01M2E0Y5GCC95R5S8GF59A75GF",
+      "route_invalidation_recomputation": true,
+      "blocked_edges": 212,
+      "allocation_recommendation": true,
+      "critic_status": "blocked",
+      "critic_reason_codes": [
+        "NO_FEASIBLE_ROUTE",
+        "EVIDENCE_UNCERTAINTY",
+        "NO_RESOURCE_AVAILABLE"
+      ],
+      "hitl_mission_dispatch": false,
+      "audit_status": 200,
+      "audit_chain_complete": false,
+      "blocker": "no_feasible_route_or_resource_for_safe_HITL_dispatch"
+    }
+  },
+  "tests": {
+    "mvp_campaign": {
+      "passed": 1,
+      "warnings": 0
+    },
+    "device_credentials": {
+      "passed": 3,
+      "warnings": 0
+    },
+    "iteration3": {
+      "passed": 14,
+      "warnings": 5
+    },
+    "adversarial_matrix": {
+      "passed": 20,
+      "warnings": 1
+    },
+    "deterministic_services": {
+      "passed": 10
+    },
+    "spatial_postgres": {
+      "passed": 2
+    },
+    "sync_convergence": {
+      "passed": 11
+    },
+    "total_regression_tests_passed": 61,
+    "note": "Executed per suite to stay inside the backend auth login rate window; a single legacy tests/backend_test.py collection remains to be rerun.",
+    "frontend_build": {
+      "status": "PASS",
+      "source": "previous run; no frontend files changed"
+    }
+  },
+  "operator_authentication": {
+    "status": "PASS",
+    "valid_login": 200,
+    "invalid_login": 401,
+    "malformed_body": 422,
+    "unauthenticated_protected_request": 401,
+    "authorized_protected_request": 200,
+    "misrouted_unprefixed_path": 404,
+    "health_path": "/api/health",
+    "health_status": 200,
+    "health_database": "postgresql",
+    "frontend_path": "/api/v1/auth/login",
+    "local_backend_fallback": "http://127.0.0.1:8000",
+    "rate_limit_handler": "backend_auth_rate_limit_preserved"
+  },
   "simulations": [
-    {"scenario": "flood_progression", "status": "completed", "ticks": 2, "events_generated": 3, "production_writes": 0, "resilience_score": 1.0, "latency_seconds": 1.077},
-    {"scenario": "communication_degradation", "status": "completed", "ticks": 2, "events_generated": 3, "production_writes": 0, "resilience_score": 1.0, "latency_seconds": 0.883},
-    {"scenario": "infrastructure_failure", "status": "completed", "ticks": 2, "events_generated": 3, "production_writes": 0, "resilience_score": 1.0, "latency_seconds": 0.836},
-    {"scenario": "resource_shortage", "status": "completed", "ticks": 2, "events_generated": 3, "production_writes": 0, "resilience_score": 1.0, "latency_seconds": 0.836},
-    {"scenario": "misinformation", "status": "completed", "ticks": 2, "events_generated": 3, "production_writes": 0, "resilience_score": 1.0, "latency_seconds": 0.835},
-    {"scenario": "gateway_failure", "status": "completed", "ticks": 2, "events_generated": 3, "production_writes": 0, "resilience_score": 1.0, "latency_seconds": 0.838}
+    {
+      "scenario": "flood_progression",
+      "status": "completed",
+      "ticks": 2,
+      "events_generated": 3,
+      "production_writes": 0,
+      "resilience_score": 1.0,
+      "latency_seconds": 1.077
+    },
+    {
+      "scenario": "communication_degradation",
+      "status": "completed",
+      "ticks": 2,
+      "events_generated": 3,
+      "production_writes": 0,
+      "resilience_score": 1.0,
+      "latency_seconds": 0.883
+    },
+    {
+      "scenario": "infrastructure_failure",
+      "status": "completed",
+      "ticks": 2,
+      "events_generated": 3,
+      "production_writes": 0,
+      "resilience_score": 1.0,
+      "latency_seconds": 0.836
+    },
+    {
+      "scenario": "resource_shortage",
+      "status": "completed",
+      "ticks": 2,
+      "events_generated": 3,
+      "production_writes": 0,
+      "resilience_score": 1.0,
+      "latency_seconds": 0.836
+    },
+    {
+      "scenario": "misinformation",
+      "status": "completed",
+      "ticks": 2,
+      "events_generated": 3,
+      "production_writes": 0,
+      "resilience_score": 1.0,
+      "latency_seconds": 0.835
+    },
+    {
+      "scenario": "gateway_failure",
+      "status": "completed",
+      "ticks": 2,
+      "events_generated": 3,
+      "production_writes": 0,
+      "resilience_score": 1.0,
+      "latency_seconds": 0.838
+    }
   ],
   "flood_acceptance": {
     "request_status": 201,
@@ -35,12 +261,194 @@
     "fabricated_response": false,
     "error": "LLM_PROVIDER_UNCONFIGURED"
   },
-  "postgis": {"status": "ENABLED_AND_VERIFIED", "version": "3.3.7", "installed": true, "spatial_schema": "spatial", "tables": ["hazard_area", "road_segment", "route_snapshot"], "geometry_columns_verified": true, "gist_indexes_verified": true, "spatial_query": {"ST_Intersects": true, "ST_DWithin": true, "fixture_rollback": true}, "integration": {"route_source": "spatial.road_segment_with_deterministic_fallback", "hazard_source": "spatial.hazard_area_with_deterministic_fallback", "route_snapshots": "spatial.route_snapshot", "hazard_invalidation": "ST_Intersects"}, "remaining_action": "Execute one clean same-correlation campaign with an active non-revoked hazard actor and an intentionally safe route/resource fixture, then prove HITL approval, mission creation, scoped communication delivery, audit closure, and rerun the full suite after auth rate limits reset."},
+  "postgis": {
+    "status": "ENABLED_AND_VERIFIED",
+    "version": "3.3.7",
+    "installed": true,
+    "spatial_schema": "spatial",
+    "tables": [
+      "hazard_area",
+      "road_segment",
+      "route_snapshot"
+    ],
+    "geometry_columns_verified": true,
+    "gist_indexes_verified": true,
+    "spatial_query": {
+      "ST_Intersects": true,
+      "ST_DWithin": true,
+      "fixture_rollback": true
+    },
+    "integration": {
+      "route_source": "spatial.road_segment_seeded_from_deterministic_base_graph",
+      "hazard_source": "spatial.hazard_area",
+      "route_snapshots": "spatial.route_snapshot",
+      "hazard_invalidation": "ST_Intersects",
+      "operations_backend_gate": "db.backend_name == 'postgresql'",
+      "snapshot_verified_in_campaign": "9d1ee3d0-509a-480e-b57e-ab77be2660f1"
+    },
+    "remaining_action": "Seed production hazard and road geometry if non-synthetic spatial data is expected; assign responder_user_id when provisioning response resources."
+  },
   "scenario_A_to_E": {
-    "A": {"status": "PASS", "connectivity_state": "CONNECTED"},
-    "B": {"status": "PASS", "connectivity_state": "DEGRADED"},
-    "C": {"status": "PASS", "connectivity_state": "MESH_ONLY"},
-    "D": {"status": "PASS_SIMULATOR_BACKED", "connectivity_state": "SATELLITE_BACKHAUL"},
-    "E": {"status": "PASS_TRANSPORT_STATE", "connectivity_state": "MESH_ONLY"}
+    "A": {
+      "status": "PASS",
+      "connectivity_state": "CONNECTED"
+    },
+    "B": {
+      "status": "PASS",
+      "connectivity_state": "DEGRADED"
+    },
+    "C": {
+      "status": "PASS",
+      "connectivity_state": "MESH_ONLY"
+    },
+    "D": {
+      "status": "PASS_SIMULATOR_BACKED",
+      "connectivity_state": "SATELLITE_BACKHAUL"
+    },
+    "E": {
+      "status": "PASS_TRANSPORT_STATE",
+      "connectivity_state": "MESH_ONLY"
+    }
+  },
+  "previous_verdict": "MVP NOT READY (superseded by RUN-CAMPAIGN-3eba83716bf8178c)",
+  "continuous_campaign": {
+    "status": "PASS",
+    "run_id": "RUN-CAMPAIGN-3eba83716bf8178c",
+    "harness": "backend/tests/test_mvp_campaign.py",
+    "single_correlation_chain": true,
+    "fixture_resource": {
+      "resource_id": "RES-01MAHJ5JZ253N3H39YQBCEMG52",
+      "label": "CAMPAIGN-f8178c",
+      "kind": "ambulance",
+      "capacity": 4,
+      "location": [
+        90.36,
+        23.72
+      ],
+      "responder_user_id": "60aa9686-bc79-5289-b7c3-fd2fef0dd976"
+    },
+    "incident_id": "INC-01MAHJ5JZV1MW4947NPR6AQ3VX",
+    "commander_user_id": "0a2ed5b7-9c8d-54f8-99cc-34bc612ba2af",
+    "hazard": {
+      "hazard_id": "HZ-01MAHJ5K50YTH82FN2YRHFPRAC",
+      "severity": 0.255,
+      "road_blocked": false,
+      "origin_device_id": "DEV-0a2ed5b7-9c8d-54f8-99cc-34bc612ba2af-4",
+      "provenance_events": [
+        "HAZARD_REPORTED"
+      ]
+    },
+    "road_graph": {
+      "graph_id": "base-road-graph-v1",
+      "source": "postgis",
+      "blocked_edges": 212,
+      "overlay_edges": 212
+    },
+    "request_id": "REQ-01MAHJ5KYX75JFPS7X0TV1H2DS",
+    "event_id": "01MAHJ5KYYS76TTS49CXZYWVCW",
+    "event_status": "applied",
+    "duplicate_of": null,
+    "verification": {
+      "status": "CORROBORATED",
+      "confidence": 0.72,
+      "llm_fallback": true,
+      "provider": "deterministic_fallback"
+    },
+    "priority": {
+      "version": "priority-v2",
+      "tier": "high",
+      "score": 59.85
+    },
+    "allocation": {
+      "resource_id": "RES-01MAHJ5JZ253N3H39YQBCEMG52",
+      "route_status": "OK",
+      "eta_seconds": 0.0,
+      "unassigned_request_ids": []
+    },
+    "route": {
+      "status": "OK",
+      "route_snapshot_id": "9d1ee3d0-509a-480e-b57e-ab77be2660f1",
+      "graph_version": 1,
+      "hazard_version": 1,
+      "hazard_overlay_edges": 212
+    },
+    "recommendation": {
+      "recommendation_id": "01MAHJ5MSXBENJSCN5VZ8G47TC",
+      "correlation_id": "85365732-f306-406c-bcf5-a7d6b5306557",
+      "confidence": 0.72,
+      "alternatives": 2,
+      "critic_result": "pass",
+      "critic_reason_codes": [],
+      "critic_mode": "hard_guardrail",
+      "critic_fallback_used": true
+    },
+    "approval": {
+      "approval_id": "01MAHJ5NE215KYR2SAE5NMT8PA",
+      "decision": "approved",
+      "approver_role": "incident_commander"
+    },
+    "mission": {
+      "mission_id": "01MAHJ5NHMCWHE2YPQG7D5T0CF",
+      "status_after_accept": "accepted_by_responder",
+      "responder_user_id": "60aa9686-bc79-5289-b7c3-fd2fef0dd976"
+    },
+    "dispatch": {
+      "status": "dispatched",
+      "event_id": "01MAHJ5NYYHE89FXT7YK375HRK"
+    },
+    "communication": {
+      "message_id": "01MAHJ5P7AS94P4WKDRCZ071SA",
+      "state_before": "QUEUED",
+      "state_after": "DELIVERED",
+      "transport": "local_wifi",
+      "delivered": true,
+      "require_ack": true,
+      "connectivity_state": "CONNECTED",
+      "unauthorized_commander_status": 403
+    },
+    "route_recompute": {
+      "status": "OK",
+      "graph_version": 1,
+      "hazard_version": 1,
+      "hazard_overlay_edges": 212
+    },
+    "audit_related_actions": [
+      "AI_FALLBACK_ACTIVATED",
+      "AI_RECOMMENDATION_APPROVED_FOR_HUMAN_REVIEW",
+      "AI_RECOMMENDATION_DRAFTED",
+      "ALLOCATION_PROPOSED",
+      "APPROVAL_GRANTED",
+      "MESSAGE_DELIVERY_CONFIRMED",
+      "MESSAGE_QUEUED",
+      "MESSAGE_SENT",
+      "MISSION_ACCEPTED",
+      "MISSION_APPROVED",
+      "MISSION_COMMUNICATION_QUEUED",
+      "MISSION_DISPATCHED",
+      "MISSION_PROPOSED",
+      "RECOMMENDATION_DECISION",
+      "REQUEST_PRIORITIZED",
+      "REQUEST_VERIFIED",
+      "RESCUE_REQUEST_CREATED",
+      "RESOURCE_STATUS_CHANGED"
+    ],
+    "citizen_privacy_verification_read_status": 403,
+    "residual_partial_items": [
+      "zero-connectivity edge -> mesh -> gateway -> postgres chain remains separate same-event evidence",
+      "simulation metrics remain limited",
+      "LLM provider unconfigured; deterministic fallback is what executed"
+    ]
+  },
+  "device_credential_enrollment": {
+    "status": "PASS",
+    "model": "deterministic credential generation DEV-<user_id>[-<generation>] and DEV-WEB-<user_id>[-<generation>]",
+    "revoked_credential_blocked_status": 403,
+    "revoked_error_code": "DEVICE_REVOKED",
+    "re_enrollment_allocates_next_generation": true,
+    "revoked_id_remains_revoked": true,
+    "idempotent_register_while_active": true,
+    "admin_device_listing_resolves_literal_ids": true,
+    "mongo_projection_preserves_revoked": true,
+    "tests": "backend/tests/test_device_credentials.py"
   }
 }

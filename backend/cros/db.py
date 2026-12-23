@@ -108,6 +108,7 @@ class _PostgresCollection:
 
 class _PostgresHandle:
     name = "postgresql"
+    backend_name = "postgresql"
 
     def __getattr__(self, name):
         return _PostgresCollection(name)

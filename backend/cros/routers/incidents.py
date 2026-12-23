@@ -315,7 +315,7 @@ async def road_graph(user: dict = Depends(require("hazard:read"))):
     hazards = await operations.active_hazards(db)
     from ..services.routing import hazard_overlay
     overlay = hazard_overlay(graph, hazards)
-    return {"graph_id": graph["graph_id"], "area": graph["area"],
+    return {"graph_id": graph["graph_id"], "area": graph.get("area"),
             "node_count": len(graph["nodes"]), "edges": graph["edges"],
             "nodes": graph["nodes"], "overlay": overlay,
             "graph_updated_at": graph["updated_at"],

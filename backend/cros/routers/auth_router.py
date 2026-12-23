@@ -122,25 +122,37 @@ async def logout(response: Response, user: dict = Depends(get_current_user)):
     return {"ok": True}
 
 
+async def _user_devices(user: dict) -> list[dict]:
+    if PERSISTENCE_BACKEND == "postgres":
+        from .. import postgres
+        return await postgres.list_user_devices(user["user_id"])
+    return await db.devices.find({"owner_user_id": user["user_id"]},
+                                 {"_id": 0}).to_list(20)
+
+
 @router.get("/me")
 async def me(user: dict = Depends(get_current_user)):
-    devices = await db.devices.find({"owner_user_id": user["user_id"]},
-                                    {"_id": 0, "device_id": 1, "trust_level": 1,
-                                     "revoked": 1, "signing_mode": 1}).to_list(20)
+    devices = [{"device_id": d["device_id"], "trust_level": d.get("trust_level"),
+                "revoked": bool(d.get("revoked")), "signing_mode": d.get("signing_mode")}
+               for d in await _user_devices(user)]
     return {"user": _public_user(user), "permissions": role_permissions(user["role"]),
             "devices": devices}
 
 
 @router.post("/device/register")
 async def register_device(body: DeviceRegisterBody, user: dict = Depends(get_current_user)):
-    """Register a device public key.
+    """Enroll a signing credential for the authenticated actor.
 
     If `public_key` is supplied the private key never leaves the client
     (WebCrypto Ed25519). Otherwise a keypair is provisioned in the server-side
     secure-element simulator (filesystem keystore, never the database) and the
-    device is marked SIMULATED_SIGNER.
+    device is marked SIMULATED_SIGNER. Enrolling after a credential was revoked
+    allocates the next credential generation; the revoked credential stays
+    revoked and its events stay rejected.
     """
-    device_id = f"DEV-WEB-{user['user_id']}" if body.public_key else f"DEV-{user['user_id']}"
+    from .deps import DEVICE_PREFIX, enroll_device
+    prefix = DEVICE_PREFIX["web" if body.public_key else "server"]
+    device_id, generation = await enroll_device(user, prefix=prefix)
     if body.public_key:
         public_key = body.public_key
         signing_mode = "client_webcrypto"
@@ -157,7 +169,8 @@ async def register_device(body: DeviceRegisterBody, user: dict = Depends(get_cur
         await postgres.upsert_device(device_id=device_id, owner_user_id=user["user_id"],
                                      public_key=public_key, signing_mode=signing_mode,
                                      trust_level="provisional")
-    return {"device_id": device_id, "signing_mode": signing_mode,
+    return {"device_id": device_id, "credential_generation": generation,
+            "signing_mode": signing_mode,
             "simulated_signer": signing_mode == "server_keystore",
             "public_key": public_key, "event_id": result.get("event_id"),
             "registered_at": utcnow_iso()}
@@ -165,10 +178,11 @@ async def register_device(body: DeviceRegisterBody, user: dict = Depends(get_cur
 
 @router.get("/credential-status")
 async def credential_status(user: dict = Depends(get_current_user)):
-    devices = await db.devices.find({"owner_user_id": user["user_id"]},
-                                    {"_id": 0}).to_list(20)
+    from .deps import active_signing_device
+    devices = await _user_devices(user)
     return {
         "user_id": user["user_id"], "role": user["role"],
+        "active_device_id": await active_signing_device(user),
         "permissions": role_permissions(user["role"]),
         "devices": [{"device_id": d["device_id"], "revoked": bool(d.get("revoked")),
                      "trust_level": d.get("trust_level"),

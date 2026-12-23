@@ -376,14 +376,18 @@ async def on_device_registered(db, event):
                                      signing_mode=p.get("signing_mode", "client_webcrypto"),
                                      trust_level=p.get("trust_level", "provisional"))
         return
+    # Revocation is permanent for a credential: a (re)registration must never
+    # flip a revoked device back to active.
     await db.devices.update_one(
         {"device_id": p["device_id"]},
-        {"$set": {"public_key": p.get("public_key"), "revoked": False,
+        {"$set": {"public_key": p.get("public_key"),
                   "trust_level": p.get("trust_level", "provisional"),
                   "owner_user_id": p.get("owner_user_id"),
                   "device_type": p.get("device_type", "mobile"),
                   "signing_mode": p.get("signing_mode", "client_webcrypto"),
-                  "registered_at": event["wall_clock_timestamp"]}}, upsert=True)
+                  "registered_at": event["wall_clock_timestamp"]},
+         "$setOnInsert": {"revoked": False}},
+        upsert=True)
 
 
 @bus.on(EventType.DEVICE_CREDENTIAL_REVOKED.value)
